@@ -1,16 +1,20 @@
-// Browser entry. Two modes:
+// Browser entry. Three modes:
 //   main      score replay with click-to-inspect per-move timing and clocks
 //   recovery  coarse -> ms -> correction scene; replay and director read
 //             models shown side by side while a partial event is pending
+//   appeals   timeout appeal court: pick a dispute, lay notation beside the
+//             actual stop instants, and keep penalty/ruling archives apart
 
 import { EventAssembler, SEC, MILLIS, CORR, FRAME_SIZE } from '../src/frames.js';
 import { Ledger, ReplaySession } from '../src/engine.js';
 import {
   runWhole, sweepSingleGaps, checkHandovers, handovers, newSession,
 } from '../src/verify.js';
+import { AppealCourt, planRetrieval, OUTCOME_LABEL } from '../src/appeals.js';
 
 const score = window.SCORE_DATA;
 const recovery = window.RECOVERY_DATA;
+const appealsData = window.APPEALS_DATA;
 const PIECES = {
   K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
   k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
@@ -39,6 +43,7 @@ class App {
     this.timer = null;
     this.main = this.initMain();
     this.rec = this.initRecovery();
+    this.app = this.initAppeals();
     this.wire();
     // Open on the step where the split stop has just arrived; that is the
     // case worth seeing first.
@@ -58,7 +63,6 @@ class App {
 
   initRecovery() {
     const steps = recovery.steps;
-    const ledgers = [];
     const session = new ReplaySession({
       ledger: new Ledger({ initialMs: recovery.meta.initialMs, incrementMs: recovery.meta.incrementMs }),
       assembler: new EventAssembler(),
@@ -76,9 +80,44 @@ class App {
     return { session, checkpoint, index: Math.max(0, checkpoint.length - 1) };
   }
 
+  initAppeals() {
+    // Ingest the evidence stream into the same low-level engine. Penalties and
+    // rulings stay in two separate archives inside the court.
+    const session = new ReplaySession({
+      ledger: new Ledger({ initialMs: appealsData.meta.initialMs, incrementMs: appealsData.meta.incrementMs }),
+      assembler: new EventAssembler(),
+      gameId: appealsData.meta.game,
+    });
+    for (const d of appealsData.deliveries) {
+      const frames = d.frames.map((f) => ({
+        game: f.game, player: f.player, seq: f.seq, kind: f.kind,
+        totalMask: f.totalMask, haveMask: f.haveMask,
+        seconds: f.seconds, millis: f.millis, correction: f.correction,
+        timestampMs: f.timestampMs,
+      }));
+      session.ingest(session.assembler.ingestFrames(frames));
+    }
+    const court = new AppealCourt(session, {
+      gameId: appealsData.meta.game,
+      timeoutFaceMs: appealsData.meta.timeoutFaceMs,
+    });
+    for (const p of appealsData.penalties) court.filePenalty(p);
+    for (const a of appealsData.appeals) court.fileAppeal(a);
+    // Supplement the active-stop segments the arbiter would pull first.
+    for (const a of appealsData.appeals) {
+      if (a.declaredEvidence === 'manual_stop' && a.segment) court.retrieveSegment(a.segment.id);
+    }
+    // Decide and record every appeal once.
+    for (const a of appealsData.appeals) court.decideAndRecord(a.id);
+    const flagships = appealsData.appeals.filter((a) => ['A2', 'A3'].includes(a.id));
+    const retrievalPlan = planRetrieval(flagships);
+    return { session, court, selected: appealsData.appeals[0]?.id || null, plan: retrievalPlan };
+  }
+
   wire() {
     $('tab-main').addEventListener('click', () => this.setMode('main'));
     $('tab-recovery').addEventListener('click', () => this.setMode('recovery'));
+    $('tab-appeals').addEventListener('click', () => this.setMode('appeals'));
     $('btn-prev').addEventListener('click', () => this.step(-1));
     $('btn-next').addEventListener('click', () => this.step(1));
     $('btn-first').addEventListener('click', () => this.goto(0));
@@ -98,24 +137,37 @@ class App {
     this.stopPlay();
     $('tab-main').classList.toggle('active', mode === 'main');
     $('tab-recovery').classList.toggle('active', mode === 'recovery');
+    $('tab-appeals').classList.toggle('active', mode === 'appeals');
     document.querySelector('.verify-panel').style.display = mode === 'main' ? '' : 'none';
-    $('verify-body').style.display = '';
-    $('clock-mode').textContent = mode === 'main' ? '显示：确认读数' : '显示：回放 / 导播双读数';
+    document.querySelector('.moves-panel').style.display = mode === 'appeals' ? 'none' : '';
+    $('appeal-panel').style.display = mode === 'appeals' ? '' : 'none';
+    $('verify-body').style.display = mode === 'recovery' ? 'none' : '';
+    $('clock-mode').textContent = mode === 'main' ? '显示：确认读数'
+      : mode === 'appeals' ? '显示：申诉审理'
+      : '显示：回放 / 导播双读数';
     this.renderAll();
   }
 
   maxPly() {
+    if (this.mode === 'appeals') return appealsData.meta.plies;
     return this.mode === 'main' ? score.meta.plies : recovery.meta.plies;
   }
 
   currentPly() {
     if (this.mode === 'main') return this.selected;
+    if (this.mode === 'appeals') return 0;
     return this.rec.checkpoint[this.rec.index].replay.confirmedThroughPly;
   }
 
   step(delta) {
     if (this.mode === 'main') {
       this.goto(Math.min(score.meta.plies, Math.max(0, this.selected + delta)));
+    } else if (this.mode === 'appeals') {
+      const list = appealsData.appeals;
+      const i = list.findIndex((a) => a.id === this.app.selected);
+      const next = Math.min(list.length - 1, Math.max(0, i + delta));
+      this.app.selected = list[next].id;
+      this.renderAppeals();
     } else {
       const next = Math.min(this.rec.checkpoint.length - 1, Math.max(0, this.rec.index + delta));
       this.rec.index = next;
@@ -156,6 +208,7 @@ class App {
 
   renderAll() {
     if (this.mode === 'main') this.renderMain();
+    else if (this.mode === 'appeals') this.renderAppeals();
     else this.renderRecovery();
   }
 
@@ -407,6 +460,126 @@ class App {
       spot: { picks: picks.length, errors: spotErrors },
     };
     this.renderVerifyPanel();
+  }
+
+  // --- Appeals court ----------------------------------------------------
+
+  renderAppeals() {
+    const list = appealsData.appeals;
+    const sel = this.app.selected || list[0].id;
+    const appeal = this.app.court.appeal(sel);
+    const review = this.app.court.review(sel);
+    const ruling = this.app.court.decide(sel);
+
+    $('event-line').textContent =
+      `${appealsData.meta.count} 单超时申诉 · 已判 ${this.app.court.rulings.size} 份裁决 · 原判与裁决分开留档`;
+    $('ply-count').textContent = `第 ${list.indexOf(appeal) + 1} / ${list.length} 单`;
+    $('btn-first').disabled = false;
+    $('btn-prev').disabled = list.indexOf(appeal) === 0;
+    $('btn-next').disabled = list.indexOf(appeal) === list.length - 1;
+    $('btn-last').disabled = list.indexOf(appeal) === list.length - 1;
+
+    this.renderAppealSide(list);
+    this.renderAppealDetail(review, ruling);
+    this.renderAppealBoard(review);
+  }
+
+  renderAppealSide(list) {
+    const el = $('appeal-list');
+    const frag = document.createDocumentFragment();
+    for (const a of list) {
+      const r = this.app.court.decide(a.id);
+      const li = document.createElement('li');
+      li.className = 'move-row' + (a.id === this.app.selected ? ' selected' : '');
+      li.dataset.appeal = a.id;
+      const chip = r.outcome === 'overturned' ? 'good' : r.outcome === 'upheld' ? 'warn' : 'accent';
+      const name = r.outcome === 'overturned' ? '改判' : r.outcome === 'upheld' ? '维持' : '保留';
+      li.innerHTML =
+        `<span class="move-no">${a.id}</span>` +
+        `<span class="move-san"><span class="dot ${a.color}"></span>${a.declaredEvidence === 'manual_stop' ? '主动停钟' : '补写说明'}</span>` +
+        `<span class="move-time"><span class="badge">${name}</span> 第${Math.ceil(a.ply / 2)}手</span>`;
+      li.addEventListener('click', () => {
+        this.app.selected = a.id;
+        this.renderAppeals();
+      });
+      frag.appendChild(li);
+    }
+    el.replaceChildren(frag);
+    $('appeal-count').textContent = `${list.length} 单`;
+    const chosen = el.querySelector('.move-row.selected');
+    if (chosen) chosen.scrollIntoView({ block: 'nearest' });
+  }
+
+  renderAppealDetail(review, ruling) {
+    if (!review) return;
+    const a = this.app.court.appeal(review.appealId);
+    const stops = review.stops;
+    const outcomeClass = ruling.outcome === 'overturned' ? 'good'
+      : ruling.outcome === 'upheld' ? 'warn' : 'accent';
+    const photo = review.photos[0] || null;
+
+    // Notation stream and actual stop instants laid side by side.
+    const notationRows = review.notation.map((n) => {
+      const here = n.ply === review.ply ? ' class="focus"' : '';
+      return `<div class="review-row${here}">
+        <span class="rr-ply">${n.moveNo ?? Math.ceil(n.ply / 2)}${n.color === 'white' ? '.' : '…'}</span>
+        <span class="rr-col">${n.color === 'white' ? '白' : '黑'}</span>
+        <span class="rr-v">续 ${fmt(n.resumeMs)}</span>
+        <span class="rr-v">停 ${fmt(n.stopMs)}${n.corrected ? ' · 更正' : ''}</span>
+      </div>`;
+    }).join('');
+
+    const stopRows = `
+      <div class="review-row"><span class="rr-ply">—</span><span class="rr-col">停钟面</span>
+        <span class="rr-v ${stops.pressFaceMs <= 0 ? 'warn' : 'good'}">${fmt(stops.pressFaceMs)}</span>
+        <span class="rr-note">落子读数</span></div>
+      <div class="review-row"><span class="rr-ply">—</span><span class="rr-col">主动停钟</span>
+        <span class="rr-v">${stops.manualStopFaceMs == null ? '未到' : fmt(stops.manualStopFaceMs)}</span>
+        <span class="rr-note">${stops.manualPending ? '分块待集齐' : stops.manualStopFaceMs == null ? '无此命令' : '停钟生效瞬间'}</span></div>
+      <div class="review-row"><span class="rr-ply">—</span><span class="rr-col">补写说明</span>
+        <span class="rr-v">${stops.noteWallMs == null ? '无' : '有'}</span>
+        <span class="rr-note">${stops.noteWallMs == null ? '无补写' : '事后补写 · 无计时效力'}</span></div>`;
+
+    const pendingNote = stops.manualPending || stops.notePending
+      ? `<div class="pending-slice">该单仍有声明分块未集齐：先保留旧裁决，等补证后再定。</div>` : '';
+    const segmentNote = a.segment
+      ? `<span class="chip ${stops.segmentRetrieved ? 'good' : 'warn'}">原始钟路 ${stops.segmentRetrieved ? '已调阅' : '未调阅'}</span>` : '';
+
+    $('step-detail').innerHTML = `
+      <div class="appeal-head">
+        <div>
+          <div class="appeal-title">${a.id} · 第 ${Math.ceil(a.ply / 2)} 回合 ${a.color === 'white' ? '白' : '黑'}方争议手</div>
+          <div class="appeal-sub">原判 ${a.penaltyId}：${review.penalty?.note || ''}</div>
+        </div>
+        <div class="chip ${outcomeClass}">${OUTCOME_LABEL[ruling.outcome]}</div>
+      </div>
+      <div class="review">
+        <div class="review-col">
+          <h3>记谱流水</h3>
+          ${notationRows}
+        </div>
+        <div class="review-col">
+          <h3>实际停走时刻</h3>
+          ${stopRows}
+        </div>
+      </div>
+      <div class="detail-foot">
+        <span class="chip">现场钟照 ${photo ? photo.label : '—'}</span>
+        <span class="chip">申报证据 ${a.declaredEvidence === 'manual_stop' ? '主动停钟' : '补写说明'}</span>
+        ${segmentNote}
+        <span class="chip">裁决 ${ruling.id}</span>
+      </div>
+      ${pendingNote}`;
+  }
+
+  renderAppealBoard(review) {
+    const ply = review.ply;
+    const fen = ply >= 1 ? score.plies[ply - 1]?.fenAfter || score.meta.startFen : score.meta.startFen;
+    const src = ply >= 1 ? score.plies[ply - 1] : null;
+    renderBoardTo($('board'), fixFen(fen), src);
+    $('board-caption').innerHTML =
+      `<strong>${review.appealId} · 第 ${Math.ceil(ply / 2)} 回合</strong>` +
+      `<span>停钟面 ${fmt(review.stops.pressFaceMs)} · 主动停钟 ${fmt(review.stops.manualStopFaceMs)}</span>`;
   }
 
   // --- Recovery scene ---------------------------------------------------

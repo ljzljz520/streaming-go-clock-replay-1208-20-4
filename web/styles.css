@@ -407,6 +407,28 @@ h1 { font-size: 17px; margin: 0; letter-spacing: 0.02em; font-weight: 650; }
 }
 .footer code { font-family: var(--mono); color: var(--text-dim); }
 
+/* Appeals court */
+.appeal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 16px 10px; }
+.appeal-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.appeal-sub { font-size: 11.5px; color: var(--text-faint); margin-top: 3px; }
+.appeal-head .chip.good { color: var(--good); border-color: rgba(95,211,154,0.3); background: rgba(95,211,154,0.06); }
+.appeal-head .chip.warn { color: var(--warn); border-color: rgba(232,193,95,0.3); background: rgba(232,193,95,0.06); }
+.appeal-head .chip.accent { color: var(--accent); border-color: rgba(224,185,106,0.3); background: var(--accent-soft); }
+.review { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line-soft); border-radius: 10px; overflow: hidden; margin: 0 4px; }
+.review-col { background: var(--bg-elev); padding: 12px 14px; }
+.review-col h3 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
+.review-row { display: grid; grid-template-columns: 34px auto 1fr 1fr; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; font-size: 12px; }
+.review-row.focus { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(224,185,106,0.25); }
+.review-row .rr-ply { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); text-align: right; }
+.review-row .rr-col { font-size: 11px; color: var(--text-dim); }
+.review-row .rr-v { font-family: var(--mono); font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.review-row .rr-v.warn { color: var(--warn); }
+.review-row .rr-v.good { color: var(--good); }
+.review-row .rr-note { font-size: 10.5px; color: var(--text-faint); }
+.appeal-panel .move-row { grid-template-columns: 34px 1fr auto; }
+.appeal-panel .move-row .badge { font-size: 9.5px; border-radius: 4px; padding: 0 5px; border: 1px solid var(--line); color: var(--text-dim); }
+.appeal-panel .move-row.selected .badge { color: var(--accent); border-color: rgba(224,185,106,0.3); }
+
 /* Recovery scene */
 .recovery-grid { display: grid; gap: 18px; }
 .phase-timeline { display: flex; flex-direction: column; gap: 6px; padding: 12px; max-height: 300px; overflow-y: auto; }

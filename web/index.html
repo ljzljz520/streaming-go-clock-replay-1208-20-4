@@ -19,6 +19,7 @@
       <div class="mode-switch" role="group" aria-label="场景">
         <button id="tab-main" class="tab active" type="button">主谱 · 90 手</button>
         <button id="tab-recovery" class="tab" type="button">恢复现场 · 30 手</button>
+        <button id="tab-appeals" class="tab" type="button">申诉审理 · 30 单</button>
       </div>
       <div class="transport" role="group" aria-label="回放控制">
         <button id="btn-first" class="icon-btn" type="button" title="回到开局" aria-label="回到开局">⏮</button>
@@ -78,12 +79,20 @@
 
       <div class="panel verify-panel">
         <div class="panel-head">
-          <h2>验收</h2>
+          <h2 id="verify-title">验收</h2>
           <button id="btn-verify" class="ghost-btn" type="button">运行字节断口重放</button>
         </div>
         <div class="verify-body" id="verify-body">
           <p class="hint">以整谱解码为基准，把棋手号到毫秒值之间的每个字节间隙都当断口重放；另按裁判表抽查 60 处换手余时（容差 10 ms）。</p>
         </div>
+      </div>
+
+      <div class="panel appeal-panel" id="appeal-panel" style="display:none">
+        <div class="panel-head">
+          <h2>申诉单</h2>
+          <span class="pill" id="appeal-count">30 单</span>
+        </div>
+        <ol class="move-list" id="appeal-list"></ol>
       </div>
     </section>
   </main>

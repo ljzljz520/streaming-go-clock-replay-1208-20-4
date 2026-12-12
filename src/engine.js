@@ -72,6 +72,10 @@ function newGame(id, config) {
     initialMs: config.initialMs,
     increment: config.increment,
     players: [newPlayer(0), newPlayer(1)],
+    // Evidence channel: active manual stops and after-the-fact notes. These
+    // are keyed by (game, player, seq, kind) but never touch move rows or
+    // clock faces, so they cannot double-charge a move.
+    evidence: new Map(),
   };
 }
 
@@ -105,6 +109,9 @@ export class Ledger {
     if (prev != null && (e.revision || 1) <= prev) return null;
     seen.set(key, e.revision || 1);
 
+    if (e.kind === KIND.MANUAL_STOP || e.kind === KIND.EXPLAIN) {
+      return this.#applyEvidence(g, p, e);
+    }
     if (e.kind === KIND.CORRECT) return this.#applyCorrect(g, p, e);
 
     const row = this.#row(p, e.seq);
@@ -149,6 +156,44 @@ export class Ledger {
     }
 
     return null;
+  }
+
+  // Evidence events are archived on the game, never on a move row. An active
+  // stop's face is the clock reading at the instant the halt took effect;
+  // a note carries only the fact that it was written down. Neither deducts
+  // time, so a late or duplicate revision cannot double-charge a clock.
+  #applyEvidence(g, p, e) {
+    const key = eventKey(e.game, e.player, e.seq, e.kind);
+    const prev = g.evidence.get(key);
+    g.evidence.set(key, {
+      game: e.game,
+      player: e.player,
+      seq: e.seq,
+      kind: e.kind,
+      faceMs: e.readingMs,
+      wallMs: e.timestampMs,
+      firstSeenMs: e.firstSeenMs,
+      revision: e.revision || 1,
+    });
+    return {
+      game: g.id,
+      player: p.color,
+      playerIndex: p.index,
+      seq: e.seq,
+      ply: plyOf(p.index, e.seq),
+      kind: KIND_NAME[e.kind],
+      valueMs: e.readingMs,
+      precision: e.precision,
+      revision: e.revision || 1,
+      row: null,
+      evidence: true,
+      replaced: prev || null,
+    };
+  }
+
+  evidenceFor(gameId, playerIndex, seq, kind) {
+    const g = this.game(gameId);
+    return g.evidence.get(eventKey(gameId, playerIndex, seq, kind)) || null;
   }
 
   #applyCorrect(g, p, e) {

@@ -25,6 +25,20 @@ function candidateLibDirs() {
 export async function launchChromium(extra = {}) {
   const libs = candidateLibDirs();
   const env = { ...process.env };
-  if (libs.length) env.LD_LIBRARY_PATH = libs.join(':');
+  // Debian multi-arch layouts: packages extracted by dpkg land under
+  // /usr/lib/<arch> or /lib/<arch> depending on the package.
+  const multiarch = ['aarch64-linux-gnu', 'x86_64-linux-gnu'];
+  for (const root of [path.join(os.tmpdir(), 'debs', 'root'), path.join(process.cwd(), '.browser-libs')]) {
+    for (const lib of multiarch) {
+      const p = path.join(root, 'lib', lib);
+      if (fs.existsSync(p)) libs.push(p);
+    }
+  }
+  // Playwright refuses to launch without its host-library precheck unless we
+  // tell it the libs are supplied via LD_LIBRARY_PATH. The precheck reads
+  // process.env, not the env passed to launch().
+  process.env.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = '1';
+  env.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = '1';
+  if (libs.length) env.LD_LIBRARY_PATH = [...new Set(libs)].join(':');
   return chromium.launch({ args: ['--no-sandbox'], env, ...extra });
 }

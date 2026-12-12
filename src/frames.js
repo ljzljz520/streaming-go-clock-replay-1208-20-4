@@ -14,8 +14,20 @@ export const SEC = 1;
 export const MILLIS = 2;
 export const CORR = 4;
 
-export const KIND = { START: 0, STOP: 1, RESUME: 2, CORRECT: 3 };
-export const KIND_NAME = ['start', 'stop', 'resume', 'correct'];
+export const KIND = {
+  START: 0,
+  STOP: 1,
+  RESUME: 2,
+  CORRECT: 3,
+  // A player/arbiter actively halting the clock. It carries the true stop
+  // instant even when its confirmation is delayed across packets, so it is
+  // the authoritative "did this stop before the line" evidence.
+  MANUAL_STOP: 4,
+  // A note written down after the fact ("补写说明"). It never moves a clock;
+  // by itself it cannot prove a stop happened before the line.
+  EXPLAIN: 5,
+};
+export const KIND_NAME = ['start', 'stop', 'resume', 'correct', 'manual_stop', 'explain'];
 export const PLAYERS = ['white', 'black'];
 
 // Byte offsets used by the gap-replay harness.
@@ -32,8 +44,10 @@ export const OFFSET = {
   END: 24,
 };
 
+// kind occupies three bits (0..5) so the evidence kinds do not alias lower
+// seqs; the previous 2-bit packing collided once MANUAL_STOP/EXPLAIN existed.
 export function eventKey(game, player, seq, kind) {
-  return ((game * 2 + player) * 65536 + seq) * 4 + kind;
+  return ((game * 2 + player) * 65536 + seq) * 8 + kind;
 }
 
 export function encodeFrame(frame) {

@@ -114,6 +114,51 @@ try {
   // 8. Recovery board renders.
   check('recovery board renders', await page.locator('#board .sq').count() === 64);
 
+  // 9. Appeals court: 30 cases, mixed verdicts, A2 overturned vs A3 upheld.
+  await page.locator('#tab-appeals').click();
+  await page.waitForTimeout(150);
+  check('appeals mode loads', (await page.locator('#event-line').innerText()).includes('超时申诉'));
+  check('appeal list has 30 rows', await page.locator('#appeal-list .move-row').count() === 30,
+    String(await page.locator('#appeal-list .move-row').count()));
+
+  const a2row = page.locator('#appeal-list .move-row[data-appeal="A2"]');
+  await a2row.click();
+  await page.waitForTimeout(60);
+  const a2 = await page.locator('#step-detail').innerText();
+  check('A2 review shows notation + stop instants', a2.includes('记谱流水') && a2.includes('实际停走时刻'));
+  check('A2 ruled overturned', a2.includes('改判'), a2.slice(0, 120));
+  check('A2 shows active stop before line', a2.includes('主动停钟') && a2.includes('00:01'));
+
+  await page.locator('#appeal-list .move-row[data-appeal="A3"]').click();
+  await page.waitForTimeout(60);
+  const a3 = await page.locator('#step-detail').innerText();
+  check('A3 ruled upheld', a3.includes('维持'), a3.slice(0, 120));
+  check('A3 note has no timing authority', a3.includes('无计时效力'));
+  // A3's press face equals A2's (both look like a timeout up front).
+  check('A3 press face also reads a timeout', a3.includes('00:00'));
+
+  // Verdicts are mixed, not a blanket timeout call.
+  const verdicts = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('#appeal-list .move-row')].map((r) => r.textContent);
+    return {
+      overturned: t.filter((x) => x.includes('改判')).length,
+      upheld: t.filter((x) => x.includes('维持')).length,
+      retained: t.filter((x) => x.includes('保留')).length,
+    };
+  });
+  check('verdicts are mixed (not all timeouts)', verdicts.overturned > 0 && verdicts.upheld > 0 && verdicts.retained > 0,
+    JSON.stringify(verdicts));
+
+  // Penalty archives remain retrievable by number.
+  const history = await page.evaluate(() => {
+    const c = window.__app.app.court;
+    const h = c.history('P2');
+    return { penalty: h.penalty.id, rulings: h.rulings.map((r) => r.outcome) };
+  });
+  check('old penalty retrievable by number', history.penalty === 'P2');
+  check('rulings kept in a separate archive', history.rulings.length >= 1);
+  await page.screenshot({ path: '/tmp/shot-appeals.png' });
+
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   failures++;

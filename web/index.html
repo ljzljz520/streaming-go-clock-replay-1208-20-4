@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>双棋钟对局回放</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <div>
+        <h1>双棋钟对局回放</h1>
+        <p class="sub" id="event-line">—</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="mode-switch" role="group" aria-label="场景">
+        <button id="tab-main" class="tab active" type="button">主谱 · 90 手</button>
+        <button id="tab-recovery" class="tab" type="button">恢复现场 · 30 手</button>
+      </div>
+      <div class="transport" role="group" aria-label="回放控制">
+        <button id="btn-first" class="icon-btn" type="button" title="回到开局" aria-label="回到开局">⏮</button>
+        <button id="btn-prev" class="icon-btn" type="button" title="上一手" aria-label="上一手">◀</button>
+        <button id="btn-play" class="play-btn" type="button" aria-label="自动播放">▶ 播放</button>
+        <button id="btn-next" class="icon-btn" type="button" title="下一手" aria-label="下一手">▶</button>
+        <button id="btn-last" class="icon-btn" type="button" title="跳到最后" aria-label="跳到最后">⏭</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board-column">
+      <div class="clock-stack">
+        <article class="clock-card" id="clock-black" data-color="black" aria-live="polite">
+          <div class="clock-head">
+            <span class="clock-name">黑方</span>
+            <span class="clock-tag" id="tag-black"></span>
+          </div>
+          <div class="clock-time" id="time-black">05:00<span class="millis">.000</span></div>
+          <div class="clock-meta">
+            <span id="meta-black"></span>
+          </div>
+          <div class="clock-bar"><i id="bar-black"></i></div>
+        </article>
+        <article class="clock-card" id="clock-white" data-color="white" aria-live="polite">
+          <div class="clock-head">
+            <span class="clock-name">白方</span>
+            <span class="clock-tag" id="tag-white"></span>
+          </div>
+          <div class="clock-time" id="time-white">05:00<span class="millis">.000</span></div>
+          <div class="clock-meta">
+            <span id="meta-white"></span>
+          </div>
+          <div class="clock-bar"><i id="bar-white"></i></div>
+        </article>
+      </div>
+
+      <div class="step-detail" id="step-detail">
+        <div class="detail-empty">点右侧任意一手，查看该手的用时、加时与两只钟的交接余量。</div>
+      </div>
+
+      <div class="board-wrap">
+        <div class="board" id="board" aria-label="棋盘"></div>
+        <div class="board-caption" id="board-caption">开局</div>
+      </div>
+    </section>
+
+    <section class="side-column">
+      <div class="panel moves-panel">
+        <div class="panel-head">
+          <h2>逐手记录</h2>
+          <span class="pill" id="ply-count">0 手</span>
+        </div>
+        <ol class="move-list" id="move-list"></ol>
+      </div>
+
+      <div class="panel verify-panel">
+        <div class="panel-head">
+          <h2>验收</h2>
+          <button id="btn-verify" class="ghost-btn" type="button">运行字节断口重放</button>
+        </div>
+        <div class="verify-body" id="verify-body">
+          <p class="hint">以整谱解码为基准，把棋手号到毫秒值之间的每个字节间隙都当断口重放；另按裁判表抽查 60 处换手余时（容差 10 ms）。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>数据由 <code>data/stream.bin</code> 与 <code>data/score.json</code> 生成，本地查看无需网络。</span>
+    <span id="clock-mode">显示：确认读数</span>
+  </footer>
+
+  <script src="score-data.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

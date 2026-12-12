@@ -1,0 +1,26 @@
+{
+  "name": "dual-clock-replay",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node scripts/serve.js",
+    "bench": "node scripts/bench.js",
+    "data": "node scripts/generate-data.js && node scripts/bundle-data.js",
+    "test:e2e": "node scripts/e2e.js",
+    "dev": "node scripts/generate-data.js && node scripts/bundle-data.js && node scripts/serve.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": "true",
+  "devDependencies": {
+    "chess.js": "^1.4.0",
+    "playwright": "^1.55.0"
+  }
+}
